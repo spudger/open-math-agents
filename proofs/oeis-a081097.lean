@@ -137,27 +137,16 @@ theorem floor_inner (n : ℕ) : ⌊Real.sqrt 5 * n⌋ = ((Nat.sqrt (5 * n ^ 2) :
 
 theorem floor_outer (n k : ℕ) :
     ⌊Real.sqrt 5 * n * k⌋ = ((Nat.sqrt (5 * (n * k) ^ 2) : ℕ) : ℤ) := by
-  rw [← Real.floor_real_sqrt_eq_nat_sqrt]
-  congr 1
-  push_cast
-  rw [Real.sqrt_mul (by norm_num), Real.sqrt_sq (by positivity)]
-  ring
+  simpa [Nat.cast_mul, mul_assoc] using floor_inner (n * k)
 
 theorem P_iff_nat (n : ℕ) : P n ↔ 0 < n ∧
     5 * n ^ 2 = n + Nat.sqrt (5 * (n * Nat.sqrt (5 * n ^ 2)) ^ 2) := by
   unfold P
   rw [floor_inner, Int.cast_natCast, floor_outer, Int.cast_natCast]
-  constructor
-  · rintro ⟨hn, h⟩
-    refine ⟨hn, ?_⟩
-    have : ((5 * n ^ 2 : ℕ) : ℝ) = ((n + Nat.sqrt (5 * (n * Nat.sqrt (5 * n ^ 2)) ^ 2) : ℕ) : ℝ) := by
-      push_cast; linarith
-    exact_mod_cast this
-  · rintro ⟨hn, h⟩
-    refine ⟨hn, ?_⟩
-    have : ((5 * n ^ 2 : ℕ) : ℝ) = ((n + Nat.sqrt (5 * (n * Nat.sqrt (5 * n ^ 2)) ^ 2) : ℕ) : ℝ) := by
-      exact_mod_cast h
-    push_cast at this; linarith
+  refine and_congr_right fun _ => ?_
+  rw [← Nat.cast_inj (R := ℝ)]
+  push_cast
+  constructor <;> intro h <;> linarith
 
 theorem nat_iff (n : ℕ) (hn : 0 < n) :
     5 * n ^ 2 = n + Nat.sqrt (5 * (n * Nat.sqrt (5 * n ^ 2)) ^ 2) ↔
@@ -366,9 +355,7 @@ theorem bb_eq (q : ℕ) : 5 * bb (4 * q) = L (12 * q + 3) + 1 ∧
   unfold bb
   simp only [d0, d1, d2, d3, show (4 * q) % 4 = 0 by omega, show (4 * q + 1) % 4 = 1 by omega,
     show (4 * q + 2) % 4 = 2 by omega, show (4 * q + 3) % 4 = 3 by omega]
-  simp only [if_true, show (1 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 0 by decide,
-    show (3 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, show (3 : ℕ) ≠ 1 by decide,
-    show (3 : ℕ) ≠ 2 by decide, if_false]
+  norm_num
   omega
 
 theorem L_lt (m k : ℕ) : L (m + 1) < L (m + k + 2) := by
@@ -381,10 +368,13 @@ theorem L_lt (m k : ℕ) : L (m + 1) < L (m + k + 2) := by
     rw [show m + (k + 1) + 2 = m + k + 1 + 2 by ring, L_add_two, show m + k + 1 + 1 = m + k + 2 by ring]
     omega
 
+theorem div_cases (i k : ℕ) (hk : 0 < k) : ∃ q r, r < k ∧ i = k * q + r :=
+  ⟨i / k, i % k, Nat.mod_lt i hk, (Nat.div_add_mod i k).symm⟩
+
 theorem bb_mono : StrictMono bb := by
   apply strictMono_nat_of_lt_succ
   intro i
-  obtain ⟨q, r, hr, rfl⟩ : ∃ q r, r < 4 ∧ i = 4 * q + r := ⟨i / 4, i % 4, Nat.mod_lt _ (by norm_num), (Nat.div_add_mod i 4).symm⟩
+  obtain ⟨q, r, hr, rfl⟩ := div_cases i 4 (by decide)
   obtain ⟨h0, h1, h2, h3⟩ := bb_eq q
   interval_cases r
   · have := L_lt (12 * q + 2) 3
@@ -408,7 +398,7 @@ theorem bb_mono : StrictMono bb := by
 theorem T_iff (n : ℕ) : T n ↔ ∃ i, bb i = n := by
   constructor
   · rintro (⟨q, hq⟩ | ⟨q, hq⟩)
-    · obtain ⟨p, r, hr, rfl⟩ : ∃ p r, r < 3 ∧ q = 3 * p + r := ⟨q / 3, q % 3, Nat.mod_lt _ (by norm_num), (Nat.div_add_mod q 3).symm⟩
+    · obtain ⟨p, r, hr, rfl⟩ := div_cases q 3 (by decide)
       obtain ⟨h0, h1, h2, h3⟩ := bb_eq p
       interval_cases r
       · rw [show 4 * (3 * p + 0) + 3 = 12 * p + 3 by ring] at hq
@@ -420,7 +410,7 @@ theorem T_iff (n : ℕ) : T n ↔ ∃ i, bb i = n := by
     · obtain ⟨h0, h1, h2, h3⟩ := bb_eq q
       exact ⟨4 * q + 2, by omega⟩
   · rintro ⟨i, rfl⟩
-    obtain ⟨q, r, hr, rfl⟩ : ∃ q r, r < 4 ∧ i = 4 * q + r := ⟨i / 4, i % 4, Nat.mod_lt _ (by norm_num), (Nat.div_add_mod i 4).symm⟩
+    obtain ⟨q, r, hr, rfl⟩ := div_cases i 4 (by decide)
     obtain ⟨h0, h1, h2, h3⟩ := bb_eq q
     interval_cases r
     · left; exact ⟨3 * q, by rw [show 4 * (3 * q) + 3 = 12 * q + 3 by ring]; simpa using h0⟩
@@ -446,14 +436,15 @@ theorem nth_eq (i : ℕ) : Nat.nth P i = bb i := by
 theorem rec_id (s : ℕ → ℤ) (h : ∀ k, s (k + 2) = s (k + 1) + s k) (m : ℕ) :
     s (m + 4) = 3 * s (m + 2) - s m ∧ s (m + 8) = 7 * s (m + 4) - s m ∧
     3 * s (m + 6) = 8 * s (m + 4) - s m := by
-  have e2 : s (m + 2) = s (m + 1) + s m := h m
-  have e3 : s (m + 3) = s (m + 2) + s (m + 1) := h (m + 1)
-  have e4 : s (m + 4) = s (m + 3) + s (m + 2) := h (m + 2)
-  have e5 : s (m + 5) = s (m + 4) + s (m + 3) := h (m + 3)
-  have e6 : s (m + 6) = s (m + 5) + s (m + 4) := h (m + 4)
-  have e7 : s (m + 7) = s (m + 6) + s (m + 5) := h (m + 5)
-  have e8 : s (m + 8) = s (m + 7) + s (m + 6) := h (m + 6)
-  refine ⟨by linarith, by linarith, by linarith⟩
+  have := h m
+  have := h (m + 1)
+  have := h (m + 2)
+  have := h (m + 3)
+  have := h (m + 4)
+  have := h (m + 5)
+  have := h (m + 6)
+  simp only [Nat.add_assoc, Nat.reduceAdd] at *
+  omega
 
 end A81097
 
@@ -476,12 +467,10 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a081097.main := by
   simp only [ha]
   obtain ⟨-, h1, h2, h3⟩ := bb_eq q
   obtain ⟨h4, h5, h6, -⟩ := bb_eq (q + 1)
-  have r1 : (L (12 * q + 11) : ℤ) = 3 * L (12 * q + 9) - L (12 * q + 7) := (rec_id (fun k => (L k : ℤ)) hs (12 * q + 7)).1
-  have r2 : (L (12 * q + 15) : ℤ) = 7 * L (12 * q + 11) - L (12 * q + 7) := (rec_id (fun k => (L k : ℤ)) hs (12 * q + 7)).2.1
-  have r3 : (L (12 * q + 19) : ℤ) = 7 * L (12 * q + 15) - L (12 * q + 11) :=
-    (rec_id (fun k => (L k : ℤ)) hs (12 * q + 11)).2.1
-  have r4 : 3 * (L (12 * q + 21) : ℤ) = 8 * L (12 * q + 19) - L (12 * q + 15) :=
-    (rec_id (fun k => (L k : ℤ)) hs (12 * q + 15)).2.2
+  obtain ⟨r1, r2, _⟩ := rec_id (fun k => (L k : ℤ)) hs (12 * q + 7)
+  have r3 := (rec_id (fun k => (L k : ℤ)) hs (12 * q + 11)).2.1
+  have r4 := (rec_id (fun k => (L k : ℤ)) hs (12 * q + 15)).2.2
+  simp only [Nat.add_assoc, Nat.reduceAdd] at r1 r2 r3 r4
   rw [show 12 * (q + 1) + 3 = 12 * q + 15 by ring] at h4
   rw [show 12 * (q + 1) + 7 = 12 * q + 19 by ring] at h5
   rw [show 12 * (q + 1) + 9 = 12 * q + 21 by ring] at h6
