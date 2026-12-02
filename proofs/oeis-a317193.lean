@@ -21,13 +21,20 @@ private lemma tribWord_prefix {j k : ℕ} (h : j ≤ k) : tribWord j <+: tribWor
   | base => exact List.prefix_rfl
   | succ m _ ih => exact ih.trans (tribWord_prefix_step m)
 
-private lemma flatMap_tribStep_length_ge (l : List (Fin 3)) :
-    l.length ≤ (l.flatMap tribStep).length := by
-  induction l with
+private lemma flatMap_tribStep_stats (u : List (Fin 3)) :
+    (u.flatMap tribStep).length = u.length + u.count 0 + u.count 1 ∧
+    (u.flatMap tribStep).count 0 = u.length ∧
+    (u.flatMap tribStep).count 1 = u.count 0 := by
+  induction u with
   | nil => simp
   | cons c t ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons]
-    have hc : 1 ≤ (tribStep c).length := by fin_cases c <;> decide
+    rcases ih with ⟨hlen, h0, h1⟩
+    have hc_len : (tribStep c).length = 1 + (if c == 0 then 1 else 0) + (if c == 1 then 1 else 0) := by
+      fin_cases c <;> decide
+    have hc_0 : (tribStep c).count 0 = 1 := by fin_cases c <;> decide
+    have hc_1 : (tribStep c).count 1 = if c == 0 then 1 else 0 := by fin_cases c <;> decide
+    simp only [List.flatMap_cons, List.length_append, List.count_append, List.length_cons,
+      List.count_cons, hc_len, hc_0, hc_1]
     omega
 
 private lemma tribWord_length_ge : ∀ k : ℕ, k + 1 ≤ (tribWord k).length
@@ -41,7 +48,7 @@ private lemma tribWord_length_ge : ∀ k : ℕ, k + 1 ≤ (tribWord k).length
       change ((tribWord k).flatMap tribStep).length = _
       rw [← ht, List.flatMap_append, List.length_append]
       rfl
-    have hge := flatMap_tribStep_length_ge t
+    have hge := (flatMap_tribStep_stats t).1
     have ih := tribWord_length_ge k
     omega
 
@@ -110,39 +117,11 @@ private lemma pref_flatMap_eq_pref_L (m : ℕ) : (pref m).flatMap tribStep = pre
 private def cnt (a : Fin 3) (m : ℕ) : ℕ :=
   (pref m).count a
 
-private lemma cnt_zero (a : Fin 3) : cnt a 0 = 0 := rfl
-
 private lemma cnt_succ (a : Fin 3) (m : ℕ) :
     cnt a (m + 1) = cnt a m + (if trib m = a then 1 else 0) := by
   unfold cnt
   rw [pref_succ, List.count_append, List.count_singleton]
   by_cases h : trib m = a <;> simp [h]
-
-private lemma cnt_sum (m : ℕ) : cnt 0 m + cnt 1 m + cnt 2 m = m := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [cnt_succ, cnt_succ, cnt_succ]
-    generalize trib m = c
-    fin_cases c <;> simp <;> omega
-
-private lemma flatMap_tribStep_stats (u : List (Fin 3)) :
-    (u.flatMap tribStep).length = u.length + u.count 0 + u.count 1 ∧
-    (u.flatMap tribStep).count 0 = u.length ∧
-    (u.flatMap tribStep).count 1 = u.count 0 ∧
-    (u.flatMap tribStep).count 2 = u.count 1 := by
-  induction u with
-  | nil => simp
-  | cons c t ih =>
-    rcases ih with ⟨hlen, h0, h1, h2⟩
-    have hc_len : (tribStep c).length = 1 + (if c == 0 then 1 else 0) + (if c == 1 then 1 else 0) := by
-      fin_cases c <;> decide
-    have hc_0 : (tribStep c).count 0 = 1 := by fin_cases c <;> decide
-    have hc_1 : (tribStep c).count 1 = if c == 0 then 1 else 0 := by fin_cases c <;> decide
-    have hc_2 : (tribStep c).count 2 = if c == 1 then 1 else 0 := by fin_cases c <;> decide
-    simp only [List.flatMap_cons, List.length_append, List.count_append, List.length_cons,
-      List.count_cons, hc_len, hc_0, hc_1, hc_2]
-    omega
 
 private lemma L_eq (m : ℕ) : L m = m + cnt 0 m + cnt 1 m := by
   have h := (flatMap_tribStep_stats (pref m)).1
@@ -154,12 +133,7 @@ private lemma cnt0_L (m : ℕ) : cnt 0 (L m) = m := by
   rw [← pref_flatMap_eq_pref_L, h, pref_length]
 
 private lemma cnt1_L (m : ℕ) : cnt 1 (L m) = cnt 0 m := by
-  have h := (flatMap_tribStep_stats (pref m)).2.2.1
-  unfold cnt
-  rw [← pref_flatMap_eq_pref_L, h]
-
-private lemma cnt2_L (m : ℕ) : cnt 2 (L m) = cnt 1 m := by
-  have h := (flatMap_tribStep_stats (pref m)).2.2.2
+  have h := (flatMap_tribStep_stats (pref m)).2.2
   unfold cnt
   rw [← pref_flatMap_eq_pref_L, h]
 
@@ -180,20 +154,23 @@ private lemma tribStep_len_le (c : Fin 3) : (tribStep c).length ≤ 2 := by
 private lemma tribStep_head (c : Fin 3) : (tribStep c)[0]'(by have := tribStep_len_pos c; omega) = 0 := by
   fin_cases c <;> decide
 
-private lemma trib_L (m : ℕ) : trib (L m) = 0 := by
-  have hstep : 0 < (tribStep (trib m)).length := by have := tribStep_len_pos (trib m); omega
-  have hlt : L m < (pref (L (m + 1))).length := by
+private lemma trib_at_L (m i : ℕ) (hi : i < (tribStep (trib m)).length) :
+    trib (L m + i) = (tribStep (trib m))[i] := by
+  have hlt : L m + i < (pref (L (m + 1))).length := by
     rw [pref_length, L_succ]; omega
-  have h1 : (pref (L (m + 1)))[L m]'hlt = trib (L m) := by simp [pref]
-  have h2 : (pref (L (m + 1)))[L m]'hlt = (tribStep (trib m))[0]'hstep := by
-    have hidx : (pref (L m) ++ tribStep (trib m))[L m]'(by simpa [pref_length, L_succ] using hlt) =
-        (tribStep (trib m))[0]'hstep := by
-      rw [List.getElem_append_right (by simp [pref_length])]
-      simp [pref_length]
-    rw [← hidx]
-    congr 1
-    exact pref_L_succ m
-  rw [← h1, h2, tribStep_head]
+  have hidx : (pref (L m) ++ tribStep (trib m))[L m + i]'(by
+      rwa [← pref_L_succ]) = (tribStep (trib m))[i] := by
+    rw [List.getElem_append_right (by simp [pref_length])]
+    simp [pref_length]
+  calc
+    _ = (pref (L (m + 1)))[L m + i] := by simp [pref]
+    _ = _ := by
+      rw [← hidx]
+      congr 1
+      exact pref_L_succ m
+
+private lemma trib_L (m : ℕ) : trib (L m) = 0 := by
+  simpa using (trib_at_L m 0 (tribStep_len_pos _)).trans (tribStep_head _)
 
 private lemma trib_L_add_one {m : ℕ} (hne : trib m ≠ 2) :
     trib (L m + 1) = if trib m = 0 then 1 else 2 := by
@@ -206,19 +183,7 @@ private lemma trib_L_add_one {m : ℕ} (hne : trib m ≠ 2) :
     · rfl
     · rfl
     · exact absurd rfl hc
-  have hstep : 1 < (tribStep (trib m)).length := hstep_aux (trib m) hne
-  have hlt : L m + 1 < (pref (L (m + 1))).length := by
-    rw [pref_length, L_succ]; omega
-  have h1 : (pref (L (m + 1)))[L m + 1]'hlt = trib (L m + 1) := by simp [pref]
-  have h2 : (pref (L (m + 1)))[L m + 1]'hlt = (tribStep (trib m))[1]'hstep := by
-    have hidx : (pref (L m) ++ tribStep (trib m))[L m + 1]'(by
-        simpa [pref_length, L_succ] using hlt) = (tribStep (trib m))[1]'hstep := by
-      rw [List.getElem_append_right (by simp [pref_length])]
-      simp [pref_length]
-    rw [← hidx]
-    congr 1
-    exact pref_L_succ m
-  rw [← h1, h2, hval_aux (trib m) hne]
+  exact (trib_at_L m 1 (hstep_aux _ hne)).trans (hval_aux _ hne)
 
 private lemma L_zero : L 0 = 0 := rfl
 
@@ -547,4 +512,4 @@ theorem main_proof : ∀ X Y : ℕ → ℕ, IsGreedyPair X Y → ∀ n : ℕ, 1 
 end DSSTrib
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a317193.main :=
-  DSSTrib.main_proof
+  by exact DSSTrib.main_proof

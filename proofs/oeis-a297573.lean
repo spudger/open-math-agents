@@ -216,43 +216,30 @@ lemma prime_dvd_fib (p : ℕ) (hp : p.Prime) (h5 : p ≠ 5) : p ∣ Nat.fib ((p 
     · exact h.trans (Nat.fib_dvd _ _ (Dvd.intro _ rfl))
     · exact h.trans (Nat.fib_dvd _ _ (Dvd.intro_left _ rfl))
 
+lemma fib_pow_lift (p b k e : ℕ) (hk : 0 < k) (hb : p ^ k ∣ Nat.fib b) :
+    p ^ (k + e) ∣ Nat.fib (p ^ e * b) := by
+  induction e with
+  | zero => simpa using hb
+  | succ e ih =>
+    have hd := (dvd_pow_self p (by omega : k + e ≠ 0)).trans ih
+    simpa only [Nat.add_succ, pow_succ', Nat.mul_assoc] using
+      (Nat.mul_dvd_mul_left p ih).trans (fib_mul_lift _ p hd)
+
 /-- For a prime `p ≠ 5`: `p^(e+1) ∣ F(p^e (p-1)(p+1))`. -/
 lemma prime_pow_dvd_fib (p : ℕ) (hp : p.Prime) (h5 : p ≠ 5) (e : ℕ) :
     p ^ (e + 1) ∣ Nat.fib (p ^ e * ((p - 1) * (p + 1))) := by
-  induction e with
-  | zero => simpa using prime_dvd_fib p hp h5
-  | succ e ih =>
-    have hp1 : p ∣ Nat.fib (p ^ e * ((p - 1) * (p + 1))) :=
-      (dvd_pow_self p (Nat.succ_ne_zero e)).trans ih
-    have hl := fib_mul_lift (p ^ e * ((p - 1) * (p + 1))) p hp1
-    rw [show p * (p ^ e * ((p - 1) * (p + 1))) = p ^ (e + 1) * ((p - 1) * (p + 1)) by ring] at hl
-    refine Dvd.dvd.trans ?_ hl
-    rw [pow_succ p (e + 1), mul_comm]
-    exact Nat.mul_dvd_mul_left p ih
+  simpa [Nat.add_comm 1 e] using
+    fib_pow_lift p _ 1 e one_pos (by simpa using prime_dvd_fib p hp h5)
 
 lemma five_pow_dvd_fib (e : ℕ) : 5 ^ e ∣ Nat.fib (5 ^ e) := by
-  induction e with
+  cases e with
   | zero => simp
-  | succ e ih =>
-    rcases Nat.eq_zero_or_pos e with rfl | he
-    · decide
-    · have h5 : 5 ∣ Nat.fib (5 ^ e) := (dvd_pow_self 5 he.ne').trans ih
-      have hl := fib_mul_lift (5 ^ e) 5 h5
-      rw [show 5 * 5 ^ e = 5 ^ (e + 1) by ring] at hl
-      refine Dvd.dvd.trans ?_ hl
-      rw [pow_succ, mul_comm]
-      exact Nat.mul_dvd_mul_left 5 ih
+  | succ e =>
+    simpa [Nat.add_comm 1 e, pow_succ] using fib_pow_lift 5 5 1 e one_pos (by decide)
 
 lemma two_pow_dvd_fib (k : ℕ) : 2 ^ (k + 3) ∣ Nat.fib (3 * 2 ^ (k + 1)) := by
-  induction k with
-  | zero => decide
-  | succ k ih =>
-    have h2 : 2 ∣ Nat.fib (3 * 2 ^ (k + 1)) := (dvd_pow_self 2 (by omega)).trans ih
-    have hl := fib_mul_lift (3 * 2 ^ (k + 1)) 2 h2
-    rw [show 2 * (3 * 2 ^ (k + 1)) = 3 * 2 ^ (k + 1 + 1) by ring] at hl
-    refine Dvd.dvd.trans ?_ hl
-    rw [pow_succ 2 (k + 3), mul_comm]
-    exact Nat.mul_dvd_mul_left 2 ih
+  rw [show 3 * 2 ^ (k + 1) = 2 ^ k * 6 by rw [pow_succ]; ring, Nat.add_comm k 3]
+  exact fib_pow_lift 2 6 3 k (by decide) (by decide)
 
 /-- Every `n > 0` divides some `F(z)` with `z > 0`. -/
 lemma exists_fib (n : ℕ) (hn : 0 < n) : ∃ z : ℕ, 0 < z ∧ n ∣ Nat.fib z := by
@@ -308,10 +295,8 @@ lemma inv_step (q : ℕ) (h24 : 24 ∣ q + 1) (hq : q ∣ luc q + 1) :
   have h4 : 4 ∣ luc q + 1 := (by norm_num : (4 : ℕ) ∣ 24).trans h24'
   have h4q : q * 4 ∣ luc q + 1 := hcop.mul_dvd_of_dvd_of_dvd hq h4
   have h2q : 2 * q ∣ 12 * (c2 + 1) := by
-    obtain ⟨d, hd⟩ := h4q
-    refine ⟨d, ?_⟩
-    have : luc q + 1 = 24 * (c2 + 1) := by omega
-    nlinarith
+    apply Nat.dvd_of_mul_dvd_mul_left two_pos
+    convert h4q using 1 <;> omega
   have hdiv : luc q ∣ Nat.fib (12 * (c2 + 1)) :=
     (luc_dvd q hqpos).trans (Nat.fib_dvd _ _ h2q)
   exact Dvd.dvd.mul_left hdiv _
@@ -351,18 +336,13 @@ lemma cap_of_fib {Z z : ℕ} (hz : Z ∣ 5 * Nat.fib z) (h : Cap (2 * z)) : Cap 
   obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
   have hj := h0 j (by omega)
   obtain ⟨c, hr, hl⟩ := good_form (tow j) (tow_inv j).1
-  have hl' : tow (j + 1) + 1 = 5 * Nat.fib (12 * c + 11) * Nat.fib (12 * (c + 1)) := hl
-  rw [hl']
-  have hzd : z ∣ 12 * (c + 1) := by
-    obtain ⟨d, hd⟩ := hj
-    refine ⟨d, ?_⟩
-    have hd' : tow j + 1 = 2 * (z * d) := by rw [hd]; ring
-    omega
-  have h1 : 5 * Nat.fib z ∣ 5 * Nat.fib (12 * (c + 1)) :=
-    Nat.mul_dvd_mul_left 5 (Nat.fib_dvd _ _ hzd)
-  have h2 : 5 * Nat.fib (12 * (c + 1)) ∣ 5 * Nat.fib (12 * c + 11) * Nat.fib (12 * (c + 1)) :=
-    ⟨Nat.fib (12 * c + 11), by ring⟩
-  exact hz.trans (h1.trans h2)
+  change 2 * z ∣ tow j + 1 at hj
+  rw [show tow j + 1 = 2 * (12 * (c + 1)) by omega] at hj
+  change Z ∣ luc (tow j) + 1
+  rw [hl]
+  have hzd := Nat.dvd_of_mul_dvd_mul_left two_pos hj
+  exact hz.trans ((Nat.mul_dvd_mul_left 5 (Nat.fib_dvd _ _ hzd)).trans
+    ⟨Nat.fib (12 * c + 11), by ring⟩)
 
 lemma cap_two_pow (e : ℕ) : Cap (2 ^ e) := by
   have h3 : Cap 3 := cap_dvd cap_24 (by norm_num)
@@ -401,28 +381,27 @@ lemma cap_prime_pow_of (p : ℕ) (hp : p.Prime) (h2 : p ≠ 2) (h5 : p ≠ 5)
   have hp3 : 3 ≤ p := by
     rcases hodd with ⟨k, hk⟩
     omega
-  have hsmall : Cap (2 * ((p - 1) * (p + 1))) := by
-    apply IH
-    · have h1 : 0 < p - 1 := by omega
-      positivity
-    · intro r hr hrd
-      rcases (Nat.Prime.dvd_mul hr).mp hrd with h | h
-      · have := Nat.le_of_dvd (by norm_num) h
+  have prime_lt (r : ℕ) (hr : r.Prime) (hrd : r ∣ 2 * ((p - 1) * (p + 1))) : r < p := by
+    rcases (Nat.Prime.dvd_mul hr).mp hrd with h | h
+    · have := Nat.le_of_dvd (by norm_num) h
+      omega
+    · rcases (Nat.Prime.dvd_mul hr).mp h with h | h
+      · have := Nat.le_of_dvd (by omega) h
         omega
-      · rcases (Nat.Prime.dvd_mul hr).mp h with h | h
-        · have := Nat.le_of_dvd (by omega) h
+      · have hle := Nat.le_of_dvd (by omega) h
+        by_contra hlt
+        have hcases : r = p ∨ r = p + 1 := by omega
+        rcases hcases with rfl | rfl
+        · have : r ∣ 1 := (Nat.dvd_add_right (dvd_refl r)).mp h
+          have := Nat.le_of_dvd (by norm_num) this
           omega
-        · have hle := Nat.le_of_dvd (by omega) h
-          by_contra hlt
-          have hcases : r = p ∨ r = p + 1 := by omega
-          rcases hcases with rfl | rfl
-          · have : r ∣ 1 := (Nat.dvd_add_right (dvd_refl r)).mp h
-            have := Nat.le_of_dvd (by norm_num) this
-            omega
-          · rcases hodd with ⟨k, hk⟩
-            have h2d : 2 ∣ p + 1 := ⟨k + 1, by omega⟩
-            have := (Nat.prime_dvd_prime_iff_eq Nat.prime_two hr).mp h2d
-            omega
+        · rcases hodd with ⟨k, hk⟩
+          have h2d : 2 ∣ p + 1 := ⟨k + 1, by omega⟩
+          have := (Nat.prime_dvd_prime_iff_eq Nat.prime_two hr).mp h2d
+          omega
+  have hsmall : Cap (2 * ((p - 1) * (p + 1))) := by
+    have h1 : 0 < p - 1 := by omega
+    exact IH _ (by positivity) prime_lt
   induction e with
   | zero => simpa using cap_one
   | succ e ih =>
@@ -432,16 +411,7 @@ lemma cap_prime_pow_of (p : ℕ) (hp : p.Prime) (h2 : p ≠ 2) (h5 : p ≠ 5)
     have hc : Nat.Coprime (p ^ e) (2 * ((p - 1) * (p + 1))) := by
       apply Nat.Coprime.pow_left
       rw [Nat.Prime.coprime_iff_not_dvd hp]
-      intro hdv
-      rcases (Nat.Prime.dvd_mul hp).mp hdv with h | h
-      · have := Nat.le_of_dvd (by norm_num) h
-        omega
-      · rcases (Nat.Prime.dvd_mul hp).mp h with h | h
-        · have := Nat.le_of_dvd (by omega) h
-          omega
-        · have : p ∣ 1 := (Nat.dvd_add_right (dvd_refl p)).mp h
-          have := Nat.le_of_dvd (by norm_num) this
-          omega
+      exact fun hdv => (lt_irrefl p) (prime_lt p hp hdv)
     have := cap_mul hc ih hsmall
     rwa [show 2 * (p ^ e * ((p - 1) * (p + 1))) = p ^ e * (2 * ((p - 1) * (p + 1))) by ring]
 
@@ -501,22 +471,13 @@ theorem sun (n : ℕ) (hn : 0 < n) : ∃ m : ℕ, 0 < m ∧ m * n ∣ Nat.fib (m
   have hzt : z ∣ t + 1 := (Dvd.intro_left _ rfl).trans hcap
   have hnfib : n ∣ Nat.fib (t + 1) := hnz.trans (Nat.fib_dvd _ _ hzt)
   have hn2 : n ^ 2 ∣ Nat.fib (n * (t + 1)) := by
-    have hl := fib_mul_lift (t + 1) n hnfib
-    refine Dvd.dvd.trans ?_ hl
     rw [pow_two]
-    exact Nat.mul_dvd_mul_left n hnfib
+    exact (Nat.mul_dvd_mul_left n hnfib).trans (fib_mul_lift _ n hnfib)
   have ht2 : t ∣ Nat.fib (n * (t + 1)) := htfib.trans (Nat.fib_dvd _ _ (Dvd.intro_left _ rfl))
-  have hcop : Nat.Coprime (n ^ 2) t := by
-    apply Nat.Coprime.pow_left
-    have hg1 : Nat.gcd n t ∣ t := Nat.gcd_dvd_right n t
-    have hg2 : Nat.gcd n t ∣ t + 1 := (Nat.gcd_dvd_left n t).trans hnt
-    have : Nat.gcd n t ∣ 1 := (Nat.dvd_add_right hg1).mp hg2
-    exact Nat.dvd_one.mp this
+  have hct := (Nat.coprime_self_add_right).mpr (Nat.coprime_one_right t)
+  have hcop := (hct.symm.coprime_dvd_left hnt).pow_left 2
   refine ⟨n * t, Nat.mul_pos hn htpos, ?_⟩
-  have e1 : n * t * n = n ^ 2 * t := by ring
-  have e2 : n * t + n = n * (t + 1) := by ring
-  rw [e1, e2]
-  exact hcop.mul_dvd_of_dvd_of_dvd hn2 ht2
+  convert hcop.mul_dvd_of_dvd_of_dvd hn2 ht2 using 1 <;> ring
 
 end OMA.Helpers
 

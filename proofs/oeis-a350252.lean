@@ -341,55 +341,35 @@ lemma compl_card {P Q : (Fin n → ℕ) → Prop}
     (h1 : ∀ (m : ℕ) (w : Fin n → ℕ), (∀ i, 1 ≤ w i ∧ w i ≤ m) → P w → Q (fun i => m + 1 - w i))
     (h2 : ∀ (m : ℕ) (w : Fin n → ℕ), (∀ i, 1 ≤ w i ∧ w i ≤ m) → Q w → P (fun i => m + 1 - w i))
     (m : ℕ) : (wordsIn P m).card = (wordsIn Q m).card := by
-  apply Finset.card_nbij' (fun (w : Fin n → ℕ) (i : Fin n) => m + 1 - w i)
-    (fun (w : Fin n → ℕ) (i : Fin n) => m + 1 - w i)
-  · intro w hw
+  let flip (w : Fin n → ℕ) (i : Fin n) := m + 1 - w i
+  apply Finset.card_nbij' flip flip
+  all_goals
+    intro w hw
     obtain ⟨hr, hp⟩ := (mem_wordsIn _ m w).1 (Finset.mem_coe.1 hw)
-    refine Finset.mem_coe.2 <| (mem_wordsIn _ m _).2 ⟨fun i => ?_, h1 m w hr hp⟩
-    have := hr i
-    beta_reduce
-    omega
-  · intro w hw
-    obtain ⟨hr, hp⟩ := (mem_wordsIn _ m w).1 (Finset.mem_coe.1 hw)
-    refine Finset.mem_coe.2 <| (mem_wordsIn _ m _).2 ⟨fun i => ?_, h2 m w hr hp⟩
-    have := hr i
-    beta_reduce
-    omega
-  · intro w hw
-    obtain ⟨hr, _⟩ := (mem_wordsIn _ m w).1 (Finset.mem_coe.1 hw)
-    funext i
-    have := hr i
-    simp only
-    omega
-  · intro w hw
-    obtain ⟨hr, _⟩ := (mem_wordsIn _ m w).1 (Finset.mem_coe.1 hw)
-    funext i
-    have := hr i
-    simp only
-    omega
-
-lemma flip_du (m : ℕ) (w : Fin n → ℕ) (hr : ∀ i, 1 ≤ w i ∧ w i ≤ m) (hw : IsDownUp w) :
-    IsUpDown (fun i => m + 1 - w i) := by
-  intro i j hij
-  have := hw i j hij
-  have := hr i
-  have := hr j
-  simp only [Nat.even_iff, Nat.odd_iff] at *
-  omega
-
-lemma flip_ud (m : ℕ) (w : Fin n → ℕ) (hr : ∀ i, 1 ≤ w i ∧ w i ≤ m) (hw : IsUpDown w) :
-    IsDownUp (fun i => m + 1 - w i) := by
-  intro i j hij
-  have := hw i j hij
-  have := hr i
-  have := hr j
-  simp only [Nat.even_iff, Nat.odd_iff] at *
-  omega
+  all_goals first
+    | refine Finset.mem_coe.2 ((mem_wordsIn _ m _).2 ⟨?_, ?_⟩)
+      · intro i
+        have := hr i
+        dsimp [flip]
+        omega
+      · first | exact h1 m w hr hp | exact h2 m w hr hp
+    | funext i
+      have := hr i
+      dsimp [flip]
+      omega
 
 lemma downUp_eq_upDown :
     Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsDownUp w} =
-      Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsUpDown w} :=
-  total_congr inv_downUp inv_upDown (compl_card flip_du flip_ud)
+      Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsUpDown w} := by
+  apply total_congr inv_downUp inv_upDown
+  refine compl_card ?_ ?_
+  all_goals
+    intro m w hr hw i j hij
+    have := hw i j hij
+    have := hr i
+    have := hr j
+    simp only [Nat.even_iff, Nat.odd_iff] at *
+    omega
 
 /-- A345194 (the conjecture of that entry): alternating patterns and weakly up/down patterns are
 equinumerous, for every length. -/
@@ -438,28 +418,18 @@ lemma inv_weaklyDownUp : Inv (IsWeaklyDownUp (n := n)) := by
     have := (h j i).2 (not_le.1 hc)
     omega
 
-lemma flip_wdu (m : ℕ) (w : Fin n → ℕ) (hr : ∀ i, 1 ≤ w i ∧ w i ≤ m) (hw : IsWeaklyDownUp w) :
-    IsWeaklyUpDown (fun i => m + 1 - w i) := by
-  intro i j hij
-  have := hw i j hij
-  have := hr i
-  have := hr j
-  simp only [Nat.even_iff, Nat.odd_iff] at *
-  omega
-
-lemma flip_wud (m : ℕ) (w : Fin n → ℕ) (hr : ∀ i, 1 ≤ w i ∧ w i ≤ m) (hw : IsWeaklyUpDown w) :
-    IsWeaklyDownUp (fun i => m + 1 - w i) := by
-  intro i j hij
-  have := hw i j hij
-  have := hr i
-  have := hr j
-  simp only [Nat.even_iff, Nat.odd_iff] at *
-  omega
-
 lemma weakDownUp_eq_weakUpDown :
     Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsWeaklyDownUp w} =
-      Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsWeaklyUpDown w} :=
-  total_congr inv_weaklyDownUp inv_weaklyUpDown (compl_card flip_wdu flip_wud)
+      Set.ncard {w : Fin n → ℕ | IsPattern w ∧ IsWeaklyUpDown w} := by
+  apply total_congr inv_weaklyDownUp inv_weaklyUpDown
+  refine compl_card ?_ ?_
+  all_goals
+    intro m w hr hw i j hij
+    have := hw i j hij
+    have := hr i
+    have := hr j
+    simp only [Nat.even_iff, Nat.odd_iff] at *
+    omega
 
 lemma split_card (P : (Fin n → ℕ) → Prop) :
     Set.ncard {w : Fin n → ℕ | IsPattern w ∧ P w} +
