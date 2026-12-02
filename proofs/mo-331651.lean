@@ -15,38 +15,23 @@ private noncomputable abbrev Hilb := lp (fun _ : Idx => ℂ) 2
 
 /-! ### Part 1: Stone's theorem (1948): `ℝ → ℕ` is not normal -/
 
-private def A0 : Set (ℝ → ℕ) :=
-  {f | ∀ x y : ℝ, f x = f y → f x ≠ 0 → x = y}
-
-private def A1 : Set (ℝ → ℕ) :=
-  {f | ∀ x y : ℝ, f x = f y → f x ≠ 1 → x = y}
+private def A (n : ℕ) : Set (ℝ → ℕ) :=
+  {f | ∀ x y : ℝ, f x = f y → f x ≠ n → x = y}
 
 private lemma isOpen_eval_eq (x : ℝ) (n : ℕ) : IsOpen {g : ℝ → ℕ | g x = n} :=
   (isOpen_discrete ({n} : Set ℕ)).preimage (continuous_apply (A := fun _ : ℝ => ℕ) x)
 
-private lemma isClosed_A0 : IsClosed A0 := by
+private lemma isClosed_A (n : ℕ) : IsClosed (A n) := by
   rw [← isOpen_compl_iff, isOpen_iff_mem_nhds]
   intro f hf
-  simp only [mem_compl_iff, A0, mem_setOf_eq, not_forall] at hf
-  obtain ⟨x, y, hxy, hne0, hne⟩ := hf
-  have hopen : IsOpen {g : ℝ → ℕ | g x = f x ∧ g y = f y} :=
-    (isOpen_eval_eq x (f x)).inter (isOpen_eval_eq y (f y))
+  simp only [mem_compl_iff, A, mem_setOf_eq, not_forall] at hf
+  obtain ⟨x, y, hxy, hne, hxy'⟩ := hf
+  have hopen := (isOpen_eval_eq x (f x)).inter (isOpen_eval_eq y (f y))
   refine Filter.mem_of_superset (hopen.mem_nhds ⟨rfl, rfl⟩) ?_
-  intro g ⟨hgx, hgy⟩ hgA0
-  exact hne (hgA0 x y (by rw [hgx, hgy, hxy]) (by rw [hgx]; exact hne0))
+  intro g ⟨hgx, hgy⟩ hg
+  exact hxy' (hg x y (by rw [hgx, hgy, hxy]) (by rwa [hgx]))
 
-private lemma isClosed_A1 : IsClosed A1 := by
-  rw [← isOpen_compl_iff, isOpen_iff_mem_nhds]
-  intro f hf
-  simp only [mem_compl_iff, A1, mem_setOf_eq, not_forall] at hf
-  obtain ⟨x, y, hxy, hne1, hne⟩ := hf
-  have hopen : IsOpen {g : ℝ → ℕ | g x = f x ∧ g y = f y} :=
-    (isOpen_eval_eq x (f x)).inter (isOpen_eval_eq y (f y))
-  refine Filter.mem_of_superset (hopen.mem_nhds ⟨rfl, rfl⟩) ?_
-  intro g ⟨hgx, hgy⟩ hgA1
-  exact hne (hgA1 x y (by rw [hgx, hgy, hxy]) (by rw [hgx]; exact hne1))
-
-private lemma disjoint_A0_A1 : Disjoint A0 A1 := by
+private lemma disjoint_A0_A1 : Disjoint (A 0) (A 1) := by
   rw [Set.disjoint_left]
   intro f hf0 hf1
   have hinj : Function.Injective f := by
@@ -66,7 +51,7 @@ private lemma open_pi_nat_basis {U : Set (ℝ → ℕ)} (hU : IsOpen U) {f : ℝ
   exact (hu r hr).2
 
 private lemma not_separable_A0_A1 :
-    ¬ ∃ U0 U1 : Set (ℝ → ℕ), IsOpen U0 ∧ IsOpen U1 ∧ A0 ⊆ U0 ∧ A1 ⊆ U1 ∧ Disjoint U0 U1 := by
+    ¬ ∃ U0 U1 : Set (ℝ → ℕ), IsOpen U0 ∧ IsOpen U1 ∧ (A 0) ⊆ U0 ∧ (A 1) ⊆ U1 ∧ Disjoint U0 U1 := by
   classical
   rintro ⟨U0, U1, hU0, hU1, hA0, hA1, hdisj⟩
   -- Build increasing sequence of finite sets `T k` and injective assignments `φ k : ℝ → ℕ`
@@ -79,7 +64,7 @@ private lemma not_separable_A0_A1 :
     (∀ r ∈ st.1, 2 ≤ st.2.1 r ∧ st.2.1 r < st.2.2) ∧
     (∀ r ∉ st.1, st.2.1 r = 0) ∧
     (∀ x ∈ st.1, ∀ y ∈ st.1, st.2.1 x = st.2.1 y → x = y)}
-  have hmemA0 : ∀ st : State, st.1.2.1 ∈ A0 := by
+  have hmemA0 : ∀ st : State, st.1.2.1 ∈ (A 0) := by
     intro st x y hxy hne0
     have hx : x ∈ st.1.1 := by by_contra h; exact hne0 (st.2.2.1 x h)
     have hy : y ∈ st.1.1 := by by_contra h; exact hne0 (by rw [hxy]; exact st.2.2.1 y h)
@@ -151,8 +136,7 @@ private lemma not_separable_A0_A1 :
       have h1 : (seq (b + 1)).1.2.1 r = (seq b).1.2.1 r := by
         simpa [seq, Function.iterate_succ_apply'] using hnext_agree (seq b) r (hseq_mono hab hr)
       rw [h1, ih r hr]
-  -- Define `g ∈ A1` as the union of all `seq k` on `⋃ k, T k`, and `1` outside!
-  let Tinf : Set ℝ := ⋃ k : ℕ, ((seq k).1.1 : Set ℝ)
+  -- Define `g ∈ (A 1)` as the union of all `seq k` on `⋃ k, T k`, and `1` outside!
   let g : ℝ → ℕ := fun r =>
     if h : ∃ k : ℕ, r ∈ (seq k).1.1 then (seq (Nat.find h)).1.2.1 r else 1
   have hg_eq : ∀ (k : ℕ) (r : ℝ), r ∈ (seq k).1.1 → g r = (seq k).1.2.1 r := by
@@ -161,7 +145,7 @@ private lemma not_separable_A0_A1 :
     simp only [g, hex, ↓reduceDIte]
     have hle : Nat.find hex ≤ k := Nat.find_min' hex hr
     exact (hseq_agree hle r (Nat.find_spec hex)).symm
-  have hg_mem_A1 : g ∈ A1 := by
+  have hg_mem_A1 : g ∈ (A 1) := by
     intro x y hxy hne1
     have hx : ∃ k : ℕ, x ∈ (seq k).1.1 := by
       by_contra h; simp only [g, h, ↓reduceDIte] at hne1; exact hne1 rfl
@@ -444,6 +428,10 @@ private lemma eq_of_eq_on_e {V W : Hilb ≃ₗᵢ[ℂ] Hilb} (h : ∀ p : Idx, V
     exact lt_irrefl _ hlt
   exact sub_eq_zero.mp (norm_eq_zero.mp hzero)
 
+private lemma U_e_zero (f : ℝ → ℕ) (r : ℝ) : U f (e (r, 0)) = e (r, f r) := by
+  rw [U_e]
+  simp [swapFiber]
+
 private lemma isClosed_image_U {C : Set (ℝ → ℕ)} (hC : IsClosed C) :
     @IsClosed (Hilb ≃ₗᵢ[ℂ] Hilb)
       (TopologicalSpace.induced (fun V : Hilb ≃ₗᵢ[ℂ] Hilb => fun x : Hilb => V x) inferInstance)
@@ -462,24 +450,17 @@ private lemma isClosed_image_U {C : Set (ℝ → ℕ)} (hC : IsClosed C) :
     obtain ⟨W, hW_nbhd, f, hfC, rfl⟩ := mem_closure_iff.mp hV _ hopen (by simp)
     refine ⟨f r, ?_⟩
     change ‖U f (e (r, 0)) - V (e (r, 0))‖ < (1 : ℝ) / 2 at hW_nbhd
-    have hUe : U f (e (r, 0)) = e (r, f r) := by rw [U_e]; simp [swapFiber]
-    rwa [hUe] at hW_nbhd
+    rwa [U_e_zero] at hW_nbhd
   choose g hg using hpick
   -- Any `f` with `‖U f (e (r, 0)) - V (e (r, 0))‖ < 1/2` must satisfy `f r = g r`!
   have huniq : ∀ (f : ℝ → ℕ) (r : ℝ), ‖U f (e (r, 0)) - V (e (r, 0))‖ < (1 : ℝ) / 2 → f r = g r := by
     intro f r hlt
     by_contra hne
-    have hUe : U f (e (r, 0)) = e (r, f r) := by rw [U_e]; simp [swapFiber]
-    rw [hUe] at hlt
+    rw [U_e_zero] at hlt
     have hge := norm_e_sub_e_ge_one (show (r, f r) ≠ (r, g r) by intro h; exact hne (congrArg Prod.snd h))
-    have htri : ‖e (r, f r) - e (r, g r)‖ < 1 := by
-      have : e (r, f r) - e (r, g r) = (e (r, f r) - V (e (r, 0))) - (e (r, g r) - V (e (r, 0))) := by abel
-      rw [this]
-      calc ‖(e (r, f r) - V (e (r, 0))) - (e (r, g r) - V (e (r, 0)))‖
-          ≤ ‖e (r, f r) - V (e (r, 0))‖ + ‖e (r, g r) - V (e (r, 0))‖ := norm_sub_le _ _
-        _ < 1 / 2 + 1 / 2 := add_lt_add hlt (hg r)
-        _ = 1 := by norm_num
-    linarith
+    have htri := norm_sub_le (e (r, f r) - V (e (r, 0))) (e (r, g r) - V (e (r, 0)))
+    rw [sub_sub_sub_cancel_right] at htri
+    linarith [hg r]
   -- Step 1: `g ∈ C` (since `g ∈ closure C = C`)!
   have hgC : g ∈ C := by
     rw [← hC.closure_eq, mem_closure_iff]
@@ -521,10 +502,7 @@ private lemma U_injective : Function.Injective U := by
   intro f g hfg
   funext r
   have h := congrArg (fun V : Hilb ≃ₗᵢ[ℂ] Hilb => V (e (r, 0))) hfg
-  rw [U_e, U_e] at h
-  have hf0 : swapFiber f (r, 0) = (r, f r) := by simp [swapFiber]
-  have hg0 : swapFiber g (r, 0) = (r, g r) := by simp [swapFiber]
-  rw [hf0, hg0] at h
+  rw [U_e_zero, U_e_zero] at h
   by_contra hne
   have hge := norm_e_sub_e_ge_one (show (r, f r) ≠ (r, g r) by intro heq; exact hne (congrArg Prod.snd heq))
   rw [h, sub_self, norm_zero] at hge
@@ -538,26 +516,16 @@ theorem OMA.solution : type_of% @OMA.S_mo_331651.main := by
   letI : TopologicalSpace (Hilb ≃ₗᵢ[ℂ] Hilb) :=
     TopologicalSpace.induced (fun V : Hilb ≃ₗᵢ[ℂ] Hilb => fun x : Hilb => V x) inferInstance
   have hpara : ParacompactSpace (Hilb ≃ₗᵢ[ℂ] Hilb) := hall Hilb
-  have ht2 : T2Space (Hilb ≃ₗᵢ[ℂ] Hilb) := by
-    rw [t2Space_iff]
-    intro V W hVW
-    have hex : ∃ x : Hilb, V x ≠ W x := by
-      by_contra h
-      push_neg at h
-      exact hVW (LinearIsometryEquiv.ext h)
-    obtain ⟨x, hx⟩ := hex
-    obtain ⟨u, v, hu, hv, hVx, hWx, hdisj⟩ := t2_separation hx
-    have hcont : Continuous (fun T : Hilb ≃ₗᵢ[ℂ] Hilb => T x) :=
-      (continuous_apply x).comp continuous_induced_dom
-    exact ⟨(fun T => T x) ⁻¹' u, (fun T => T x) ⁻¹' v, hu.preimage hcont, hv.preimage hcont,
-      hVx, hWx, hdisj.preimage _⟩
+  have hinj : Function.Injective (fun V : Hilb ≃ₗᵢ[ℂ] Hilb => fun x : Hilb => V x) :=
+    fun _ _ h => LinearIsometryEquiv.ext (congrFun h)
+  have ht2 := T2Space.of_injective_continuous hinj continuous_induced_dom
   have hnorm : NormalSpace (Hilb ≃ₗᵢ[ℂ] Hilb) := inferInstance
   have hcontU : Continuous U := by
     rw [continuous_induced_rng]
     exact continuous_pi continuous_U_apply
-  have hcl0 : IsClosed (U '' A0) := isClosed_image_U isClosed_A0
-  have hcl1 : IsClosed (U '' A1) := isClosed_image_U isClosed_A1
-  have hdisjU : Disjoint (U '' A0) (U '' A1) :=
+  have hcl0 : IsClosed (U '' (A 0)) := isClosed_image_U (isClosed_A 0)
+  have hcl1 : IsClosed (U '' (A 1)) := isClosed_image_U (isClosed_A 1)
+  have hdisjU : Disjoint (U '' (A 0)) (U '' (A 1)) :=
     Set.disjoint_image_of_injective U_injective disjoint_A0_A1
   obtain ⟨V0, V1, hV0, hV1, hsub0, hsub1, hdisjV⟩ := normal_separation hcl0 hcl1 hdisjU
   apply not_separable_A0_A1
